@@ -8,7 +8,6 @@
 #include "board/misc.h" // timer_read_time
 #include "board/timer_irq.h" // timer_dispatch_many
 #include "internal.h" // enable_pclock
-#include "samd21.h" // TC4
 #include "sched.h" // DECL_INIT
 
 // Set the next irq time
