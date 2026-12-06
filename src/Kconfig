@@ -172,6 +172,10 @@ config WANT_ADS131M0X
     bool
     depends on WANT_SPI
     default y
+config WANT_ADS1118
+    bool
+    depends on WANT_SPI
+    default y
 config WANT_ADS1220
     bool
     depends on WANT_SPI
@@ -267,6 +271,9 @@ config WANT_CS1237
     depends on HAVE_GPIO
 config WANT_ADS131M0X
     bool "Support ADS 131M02/M04 ADC chips"
+    depends on WANT_SPI
+config WANT_ADS1118
+    bool "Support ADS1118 thermocouple ADC"
     depends on WANT_SPI
 config WANT_ADS1220
     bool "Support ADS 1220 ADC chip"
