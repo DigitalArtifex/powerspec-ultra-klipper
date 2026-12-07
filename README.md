@@ -1,3 +1,5 @@
+Custom Klipper fork to support ADS1118 with modern klipper. The changes come from https://github.com/dockterj/klipper and have been merged with AI. Little to no changes should be needed, just the typical housekeeping and update tasks.
+
 Welcome to the Klipper project!
 
 [![Klipper](docs/img/klipper-logo-small.png)](https://www.klipper3d.org/)
