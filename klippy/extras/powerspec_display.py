@@ -15,12 +15,35 @@ COLORS = [(16, 22, 31), (240, 244, 248), (168, 185, 201), (37, 49, 63),
 
 
 def tiles(image):
-    raw = image.tobytes()
-    for top in range(0, 320, 8):
-        for left in range(0, 480, 8):
-            row = top * 480 + left
-            block = b''.join(raw[row+n:row+n+8] for n in range(0, 3840, 480))
-            yield bytes((a << 4) | b for a, b in zip(block[::2], block[1::2]))
+    # Pillow packs the host-rendered palette indices in native code.
+    raw = image.tobytes('raw', 'P;4')
+    for band in range(0, len(raw), 8 * 240):
+        rows = [raw[n:n+240] for n in range(band, band+8*240, 240)]
+        for x in range(0, 240, 4):
+            yield b''.join(row[x:x+4] for row in rows)
+
+
+SOLID_TILES = {bytes([n * 17]) * 32: n for n in range(16)}
+
+
+def paint_runs(image, sent):
+    start, count, last = 0, 0, None
+    for i, data in enumerate(tiles(image)):
+        dirty = sent.get(i) != data
+        if count and dirty and data == last and count < 8 and i % 60:
+            count += 1
+            continue
+        if count:
+            yield start, count, last
+            count = 0
+        if dirty:
+            if data in SOLID_TILES:
+                start, count, last = i, 1, data
+            else:
+                yield i, 1, data
+    if count:
+        yield start, count, last
+
 
 
 class PowerSpecDisplay:
@@ -140,6 +163,9 @@ class PowerSpecDisplay:
         bed = self.printer.lookup_object('heater_bed', None)
         if bed is not None:
             self.heaters.append(('Bed', bed))
+        self.next_touch = 0.
+        self.fill = self.mcu.try_lookup_command(
+            'powerspec_fill x=%c y=%c count=%c color=%c')
         self.send_tile = self.mcu.lookup_command('powerspec_tile x=%c y=%c data=%*s')
         self.send_color = self.mcu.lookup_command('powerspec_palette index=%c color=%hu')
         if self.auto_start:
@@ -173,8 +199,7 @@ class PowerSpecDisplay:
             self.send_color.send([i//3, (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)])
 
     def enqueue(self, image):
-        self.pending = deque((i, data) for i, data in enumerate(tiles(image))
-                             if self.sent.get(i) != data)
+        self.pending = deque(paint_runs(image, self.sent))
 
     def state(self, now):
         job = self.print_stats.get_status(now) if self.print_stats else {}
@@ -281,19 +306,30 @@ class PowerSpecDisplay:
                     self.render(model)
                     self.last_model = model
                 self.next_frame = now + .5
-            if self.logo_until == 0. and not self.touch.mode:
+            if self.logo_until == 0. and not self.touch.mode and now >= self.next_touch:
+                self.next_touch = now + .05
                 self.tap(now)
-            for _ in range(min(32, len(self.pending))):
-                i, data = self.pending.popleft()
-                self.send_tile.send([i % 60, i // 60, data])
-                self.sent[i] = data
+            # Bound both USB traffic and LCD work per dispatch.
+            commands = written = 0
+            while self.pending and commands < 24 and written < 64:
+                i, count, data = self.pending.popleft()
+                if self.fill is not None and data in SOLID_TILES:
+                    self.fill.send([i % 60, i // 60, count, SOLID_TILES[data]])
+                    commands += 1
+                else:
+                    for tile in range(i, i + count):
+                        self.send_tile.send([tile % 60, tile // 60, data])
+                    commands += count
+                for tile in range(i, i + count):
+                    self.sent[tile] = data
+                written += count
             if not self.pending and self.last_model is not None:
                 self.controls = self.desired_controls
         except Exception:
             logging.exception("PowerSpec display update failed")
             self.gcode.respond_info("PowerSpec display stopped; see klippy.log")
             return self.reactor.NEVER
-        return self.reactor.monotonic() + (.025 if self.pending else .075)
+        return self.reactor.monotonic() + (.012 if self.pending else .050)
 
 
 def load_config(config):

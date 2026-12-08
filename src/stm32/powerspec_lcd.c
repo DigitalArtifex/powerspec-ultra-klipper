@@ -194,3 +194,20 @@ command_powerspec_tile(uint32_t *args)
     }
 }
 DECL_COMMAND(command_powerspec_tile, "powerspec_tile x=%c y=%c data=%*s");
+
+// One window for up to eight adjacent solid tiles. Limit the work per command
+// so other MCU tasks can run between bursts.
+void
+command_powerspec_fill(uint32_t *args)
+{
+    unsigned int x = args[0], y = args[1], count = args[2], color = args[3];
+    if (!count || count > 8 || x + count > 60 || y >= 40 || color >= 16)
+        return;
+    uint16_t pixel = ui_palette[color];
+    lcd_range(0x2a, x * 8, (x + count) * 8 - 1);
+    lcd_range(0x2b, y * 8, y * 8 + 7);
+    LCD_CMD = 0x2c;
+    for (unsigned int i = 0; i < count * 64; i++)
+        LCD_DATA = pixel;
+}
+DECL_COMMAND(command_powerspec_fill, "powerspec_fill x=%c y=%c count=%c color=%c");
