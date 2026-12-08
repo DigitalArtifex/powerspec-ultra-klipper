@@ -59,7 +59,13 @@ class PowerSpecTouch:
         if self.mode:
             raise gcmd.error("Touch session already active")
         self.printer.lookup_object('powerspec_lcd').check_idle(gcmd)
-        self.start('test', gcmd.get_int('SECONDS', 30, minval=1, maxval=300))
+        seconds = gcmd.get_int('SECONDS', 30, minval=1, maxval=300)
+        self.last_mark = None
+        if self.matrix:
+            self.mark = self.spi.get_mcu().lookup_command(
+                'powerspec_lcd_mark x=%hu y=%hu')
+            self.gcode.run_script_from_command('LCD_TEST_BARS')
+        self.start('test', seconds)
         gcmd.respond_info("Touch test started. Release the panel, then tap or drag.")
 
     def calibrate(self, gcmd):
@@ -143,6 +149,12 @@ class PowerSpecTouch:
             elif self.armed:
                 self.released = 0
                 x, y, z = point
+                if self.mode == 'test' and self.matrix:
+                    px, py = project(self.matrix, (x, y))
+                    mark = (max(0, min(479, px)), max(0, min(319, py)))
+                    if mark != self.last_mark:
+                        self.mark.send(mark)
+                        self.last_mark = mark
                 if self.mode == 'test' and (not self.samples or
                                             eventtime - self.last_report >= .25):
                     msg = "Touch raw X=%d Y=%d Z1=%d" % point

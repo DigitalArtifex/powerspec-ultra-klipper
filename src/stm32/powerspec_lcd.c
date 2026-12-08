@@ -144,3 +144,24 @@ command_powerspec_lcd_target(uint32_t *args)
 }
 DECL_COMMAND(command_powerspec_lcd_target,
              "powerspec_lcd_target index=%c visible=%c");
+
+// A white plus on a black tile remains visible on any of the test bars.
+void
+command_powerspec_lcd_mark(uint32_t *args)
+{
+    int x = args[0], y = args[1];
+    if (x >= 480 || y >= 320)
+        return;
+    int left = x < 4 ? 0 : x - 4;
+    int right = x > 475 ? 479 : x + 4;
+    int top = y < 4 ? 0 : y - 4;
+    int bottom = y > 315 ? 319 : y + 4;
+    lcd_range(0x2a, left, right);
+    lcd_range(0x2b, top, bottom);
+    LCD_CMD = 0x2c;
+    for (int row = top; row <= bottom; row++)
+        for (int col = left; col <= right; col++)
+            LCD_DATA = (col == x || row == y) ? 0xffff : 0;
+    __DSB();
+}
+DECL_COMMAND(command_powerspec_lcd_mark, "powerspec_lcd_mark x=%hu y=%hu");
