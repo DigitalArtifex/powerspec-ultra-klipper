@@ -31,16 +31,18 @@ class PowerSpecTouch:
         self.gcode = self.printer.lookup_object('gcode')
         self.reactor = self.printer.get_reactor()
         self.lcd = lcd
+        prefix = "touch_" if config.get_name() == "ili9488" else ""
+        self.calibration_option = prefix + "calibration"
         if lcd is None:
             self.spi = bus.MCU_SPI_from_config(config, 0, default_speed=500000)
         else:
             pins = self.printer.lookup_object('pins')
-            cs = pins.lookup_pin(config.get('cs_pin', 'PG9'))
-            spi_bus = config.get('spi_bus', 'spi1_PA6_PA7_PA5')
-            speed = config.getint('spi_speed', 500000, minval=100000)
+            cs = pins.lookup_pin(config.get(prefix + 'cs_pin', 'PG9'))
+            spi_bus = config.get(prefix + 'spi_bus', 'spi1_PA6_PA7_PA5')
+            speed = config.getint(prefix + 'spi_speed', 500000, minval=100000)
             self.spi = bus.MCU_SPI(cs['chip'], spi_bus, cs['pin'], 0, speed)
-        self.threshold = config.getint('pressure_min', 100, minval=1, maxval=4094)
-        self.matrix = config.getfloatlist('calibration', None, count=6)
+        self.threshold = config.getint(prefix + 'pressure_min', 100, minval=1, maxval=4094)
+        self.matrix = config.getfloatlist(self.calibration_option, None, count=6)
         self.name = config.get_name()
         self.mode = None
         self.timer = self.reactor.register_timer(self.poll)
@@ -126,7 +128,7 @@ class PowerSpecTouch:
                              % (x, y))
         self.matrix = matrix
         values = ', '.join('%.10g' % value for value in matrix)
-        self.printer.lookup_object('configfile').set(self.name, 'calibration', values)
+        self.printer.lookup_object('configfile').set(self.name, self.calibration_option, values)
         self.gcode.respond_info("Verified at (%d,%d). Run SAVE_CONFIG to persist."
                                 % (x, y))
 
