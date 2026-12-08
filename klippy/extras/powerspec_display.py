@@ -104,6 +104,14 @@ class PowerSpecDisplay:
             except Exception as exc:
                 raise config.error("Unable to load boot_logo: %s" % exc)
         self.ui_palette = [v for color in COLORS for v in color]
+        self.virtual = None
+        if config.getchoice('frontend', {'native': False, 'klipperscreen': True}, 'native'):
+            from .powerspec_virtual import VirtualPanel
+            from .powerspec_wire import PALETTE
+            self.virtual = VirtualPanel(self)
+            self.ui_palette = PALETTE
+            for event in ('klippy:disconnect', 'klippy:shutdown'):
+                self.printer.register_event_handler(event, self.virtual.close)
         self.pending = deque()
         self.sent = {}
         self.page = 0
@@ -130,6 +138,8 @@ class PowerSpecDisplay:
         self.next_frame = 0.
 
     def suspend(self):
+        if self.virtual:
+            self.virtual.close()
         self.suspended = True
         self.controls = None
         self.pending.clear()
@@ -300,13 +310,15 @@ class PowerSpecDisplay:
                 self.logo_until = 0.
                 self.sent.clear()
                 self.set_palette(self.ui_palette)
-            if self.logo_until == 0. and now >= self.next_frame:
+            if self.logo_until == 0. and self.virtual:
+                self.virtual.update(now)
+            elif self.logo_until == 0. and now >= self.next_frame:
                 model = self.model(now)
                 if model != self.last_model:
                     self.render(model)
                     self.last_model = model
                 self.next_frame = now + .5
-            if self.logo_until == 0. and not self.touch.mode and now >= self.next_touch:
+            if not self.virtual and self.logo_until == 0. and not self.touch.mode and now >= self.next_touch:
                 self.next_touch = now + .05
                 self.tap(now)
             # Bound both USB traffic and LCD work per dispatch.
@@ -323,7 +335,7 @@ class PowerSpecDisplay:
                 for tile in range(i, i + count):
                     self.sent[tile] = data
                 written += count
-            if not self.pending and self.last_model is not None:
+            if not self.virtual and not self.pending and self.last_model is not None:
                 self.controls = self.desired_controls
         except Exception:
             logging.exception("PowerSpec display update failed")
