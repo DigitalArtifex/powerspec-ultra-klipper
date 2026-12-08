@@ -1,17 +1,59 @@
-Custom Klipper fork to support ADS1118 with modern klipper. The changes come from https://github.com/dockterj/klipper and have been merged with AI. Little to no changes should be needed, just the typical housekeeping and update tasks.
+<img width="64" alt="image" src="https://github.com/user-attachments/assets/f34ca331-fd57-4aa4-839c-8989ebe91951" />
 
 # PowerSpec Ultra 3D Printer
-<img width="250" height="250" alt="image" src="https://github.com/user-attachments/assets/0821d543-0040-4d9c-9136-171438c186de" />
+<img width="512" alt="image" src="https://github.com/user-attachments/assets/794f339a-e65d-4496-a407-74defb1fd92a" />
+
 
 The PowerSpec Ultra 3D printer is quite a strange specimen. It is, by all rights, a clone of several different FlashForge printers, but it seems to use all original parts from FlashForge.
 
-### The body: FlashForge Creator Pro 2
-<img width="453" height="302" alt="image" src="https://github.com/user-attachments/assets/ca2f2bfd-26d7-4ee3-a2da-e9d9eceb55e1" />
+<table>
+  <header>
+  <tr>
+    <th>
+      Body: FlashForge Creator Pro 2
+    </th>
+    <th>
+      Mainboard: FlashForge Inventor
+    </th>
+    <th>
+      Hotend: FlashForge Dreamer
+    </th>
+  </tr>
+  <tr>
+    <td>
+      <img width="256" alt="image" src="https://github.com/user-attachments/assets/db544bee-1c57-426c-8be2-9b53f2c10956" />
+    </td>
+    <td>
+      <img width="250" alt="image" src="https://github.com/user-attachments/assets/e2c9c7c1-b749-4d61-9ea9-151e3f92ed2a" />
+    </td>
+    <td>
+      <img width="250" alt="image" src="https://github.com/user-attachments/assets/ea8536f1-2202-4bf9-a24c-166efa3e792e" />
+    </td>
+  </tr>
+</table>
 
-### The Mainboard: FlashForge Inventor
-<img width="272" height="320" alt="image" src="https://github.com/user-attachments/assets/37a23e0c-4a30-4757-b3df-f669e9ef0f11" />
+## Current Status
+<table>
+  <tr>
+    <th>Feature</th>
+    <th>Status</th>
+  </tr>
+  <tr>
+    <td>Klipper Config</td>
+    <td>✔︎</td>
+  </tr>
+  <tr>
+    <td>ADS1118 Support</td>
+    <td>✔︎</td>
+  </tr>
+  <tr>
+    <td>ADS1118 Support</td>
+    <td>✔︎</td>
+  </tr>
+  <tr>
+    <td>ILI9488</td>
+    <td>✔︎</td>
+  </tr>
+</table>
 
-### The Motion System/Hotend: FlashForge Dreamer
-<img width="375" height="375" alt="image" src="https://github.com/user-attachments/assets/d1b9e1bd-4f67-4e95-90c1-27234c3dab19" />
-
-
+In order to get KlipperScreen support with the ILI9488 a virtual screen device is created and paints the changes. Full screen refresh takes ~1.5 seconds currently 
