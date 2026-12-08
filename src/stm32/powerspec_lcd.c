@@ -116,3 +116,31 @@ command_powerspec_lcd_bars(uint32_t *args)
     sendf("powerspec_lcd_bars_ack stage=%hu", stage);
 }
 DECL_COMMAND(command_powerspec_lcd_bars, "powerspec_lcd_factory_bars stage=%hu");
+
+// Targets are inset far enough that the entire marker lies in a single bar.
+void
+command_powerspec_lcd_target(uint32_t *args)
+{
+    static const uint16_t target[][2] = {
+        {40, 40}, {439, 40}, {40, 279}, {439, 279}
+    };
+    uint8_t index = args[0], visible = args[1];
+    if (index < 4) {
+        uint16_t cx = target[index][0], cy = target[index][1];
+        for (int dy = -10; dy <= 10; dy++) {
+            lcd_range(0x2a, cx - 10, cx + 10);
+            lcd_range(0x2b, cy + dy, cy + dy);
+            LCD_CMD = 0x2c;
+            for (int dx = -10; dx <= 10; dx++) {
+                uint16_t pixel = cx < 160 ? 0xf800 : 0x001f;
+                if (visible)
+                    pixel = (dx == 0 || dy == 0) ? 0xffff : 0;
+                LCD_DATA = pixel;
+            }
+        }
+    }
+    __DSB();
+    sendf("powerspec_target_done index=%c", index);
+}
+DECL_COMMAND(command_powerspec_lcd_target,
+             "powerspec_lcd_target index=%c visible=%c");
