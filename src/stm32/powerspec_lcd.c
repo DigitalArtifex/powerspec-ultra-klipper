@@ -1,5 +1,6 @@
 // Identify the PowerSpec/FlashForge parallel LCD on Inventor ControlBoard v0.4.
 // Distributed under the GNU GPLv3 license.
+#include "board/gpio.h"
 #include "command.h"
 #include "internal.h"
 
@@ -54,20 +55,49 @@ lcd_range(uint8_t reg, uint16_t first, uint16_t last)
     LCD_DATA = last & 0xff;
 }
 
+// Inventor 1.9 panel settings, in factory write order.
+static const struct {
+    uint8_t command, count, data[16];
+} panel_init[] = {
+    {0xe0, 15, {0x00, 0x0e, 0x15, 0x06, 0x13, 0x09, 0x3a, 0xac, 0x4f, 0x05, 0x0d, 0x0b, 0x33, 0x3b, 0x0f}},
+    {0xe1, 15, {0x00, 0x0e, 0x16, 0x05, 0x13, 0x08, 0x3b, 0x9a, 0x50, 0x0a, 0x13, 0x0f, 0x31, 0x36, 0x0f}},
+    {0xc0, 2, {0x10, 0x10}},
+    {0xc1, 1, {0x44}},
+    {0xc5, 3, {0x00, 0x10, 0x80}},
+    {0x36, 1, {0x68}},
+    {0x3a, 1, {0x55}},
+    {0x21, 0, {0}},
+    {0xb0, 1, {0x00}},
+    {0xb1, 1, {0xb0}},
+    {0xb4, 1, {0x02}},
+    {0xb6, 2, {0x02, 0x22}},
+    {0xb7, 1, {0xc6}},
+    {0xbe, 2, {0x00, 0x04}},
+    {0xe9, 1, {0x00}},
+    {0xf7, 4, {0xa9, 0x51, 0x2c, 0x82}},
+};
+
 // Host waits for each acknowledgement, including before sleep-out delays.
 void
 command_powerspec_lcd_bars(uint32_t *args)
 {
     uint16_t stage = args[0];
     if (stage == 0) {
-        LCD_CMD = 0x01; // Software reset
+        gpio_out_setup(GPIO('D', 13), 0);
+    } else if (stage == 324) {
+        gpio_out_setup(GPIO('D', 13), 1);
     } else if (stage == 1) {
-        LCD_CMD = 0x11; // Sleep out
+        LCD_CMD = 0x11;
     } else if (stage == 2) {
-        LCD_CMD = 0x36;
-        LCD_DATA = 0x28; // Landscape, BGR
-        LCD_CMD = 0x3a;
-        LCD_DATA = 0x55; // 16-bit parallel RGB565
+        for (unsigned int i = 0; i < sizeof(panel_init)/sizeof(panel_init[0]); i++) {
+            LCD_CMD = panel_init[i].command;
+            for (unsigned int j = 0; j < panel_init[i].count; j++)
+                LCD_DATA = panel_init[i].data[j];
+        }
+        LCD_CMD = 0x11;
+    } else if (stage == 325) {
+        LCD_CMD = 0x21;
+        LCD_CMD = 0x29;
     } else if (stage >= 3 && stage < 323) {
         uint16_t y = stage - 3;
         lcd_range(0x2a, 0, 479);
@@ -85,4 +115,4 @@ command_powerspec_lcd_bars(uint32_t *args)
     __DSB();
     sendf("powerspec_lcd_bars_ack stage=%hu", stage);
 }
-DECL_COMMAND(command_powerspec_lcd_bars, "powerspec_lcd_bars stage=%hu");
+DECL_COMMAND(command_powerspec_lcd_bars, "powerspec_lcd_factory_bars stage=%hu");

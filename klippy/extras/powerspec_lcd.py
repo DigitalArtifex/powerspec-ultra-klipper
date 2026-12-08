@@ -5,7 +5,7 @@ class PowerSpecLCD:
         self.mcu = self.printer.lookup_object('mcu')
         pins = self.printer.lookup_object('pins')
         for pin in ('PD14 PD15 PD0 PD1 PE7 PE8 PE9 PE10 PE11 PE12 PE13 '
-                    'PE14 PE15 PD8 PD9 PD10 PD4 PD5 PD11 PD7').split():
+                    'PE14 PE15 PD8 PD9 PD10 PD4 PD5 PD11 PD7 PD13').split():
             pins.lookup_pin(pin)
         self.mcu.register_config_callback(self.build_config)
         self.printer.lookup_object('gcode').register_command(
@@ -42,12 +42,12 @@ class PowerSpecLCD:
         if tuple(result[k] for k in ('da', 'db', 'dc')) != (0x54, 0x80, 0x66):
             raise gcmd.error('ILI9488 ID check failed')
         draw = self.mcu.lookup_query_command(
-            'powerspec_lcd_bars stage=%hu', 'powerspec_lcd_bars_ack stage=%hu')
+            'powerspec_lcd_factory_bars stage=%hu', 'powerspec_lcd_bars_ack stage=%hu')
         reactor = self.printer.get_reactor()
-        for stage in range(324):
+        for stage in (0, 324, 1, 2, 325, *range(3, 323)):
             if draw.send([stage])['stage'] != stage:
                 raise gcmd.error('LCD test acknowledgement mismatch')
-            if stage in (0, 1):
+            if stage in (0, 324, 1, 2):
                 reactor.pause(reactor.monotonic() + 0.150)
         gcmd.respond_info('LCD test sent: red, green, blue; white upper-left marker')
 
