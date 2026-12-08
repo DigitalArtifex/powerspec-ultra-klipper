@@ -37,19 +37,27 @@ class PowerSpecLCD:
 
     def test_bars(self, gcmd):
         self.check_idle(gcmd)
+        self.printer.send_event("powerspec:diagnostic")
+        self.initialize_panel(gcmd, bars=True)
+        gcmd.respond_info("LCD test sent: red, green, blue; white upper-left marker")
+
+    def initialize_panel(self, gcmd, bars=False):
         # The ID read also configures the FSMC pins and bus timing.
         result = self.query.send()
         if tuple(result[k] for k in ('da', 'db', 'dc')) != (0x54, 0x80, 0x66):
-            raise gcmd.error('ILI9488 ID check failed')
+            raise self.printer.command_error('ILI9488 ID check failed')
         draw = self.mcu.lookup_query_command(
             'powerspec_lcd_factory_bars stage=%hu', 'powerspec_lcd_bars_ack stage=%hu')
         reactor = self.printer.get_reactor()
-        for stage in (0, 324, 1, 2, 325, *range(3, 323)):
+        stages = (0, 324, 1, 2, 325)
+        if bars:
+            stages += tuple(range(3, 323))
+        for stage in stages:
             if draw.send([stage])['stage'] != stage:
-                raise gcmd.error('LCD test acknowledgement mismatch')
+                raise self.printer.command_error('LCD test acknowledgement mismatch')
             if stage in (0, 324, 1, 2):
                 reactor.pause(reactor.monotonic() + 0.150)
-        gcmd.respond_info('LCD test sent: red, green, blue; white upper-left marker')
+
 
 
 def load_config(config):

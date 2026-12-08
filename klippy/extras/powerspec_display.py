@@ -1,0 +1,262 @@
+# PowerSpec stock display. Rendering and printer requests run in Klippy.
+import io
+import logging
+import os
+import re
+from collections import deque
+
+from .powerspec_touch import project
+
+SIZE = (480, 320)
+# Palette entries are shared across the status and heater pages.
+COLORS = [(16, 22, 31), (240, 244, 248), (168, 185, 201), (37, 49, 63),
+          (97, 216, 190), (177, 52, 52), (255, 190, 110)]
+
+
+def tiles(image):
+    raw = image.tobytes()
+    for top in range(0, 320, 8):
+        for left in range(0, 480, 8):
+            row = top * 480 + left
+            block = b''.join(raw[row+n:row+n+8] for n in range(0, 3840, 480))
+            yield bytes((a << 4) | b for a, b in zip(block[::2], block[1::2]))
+
+
+class PowerSpecDisplay:
+    def __init__(self, config):
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+        except ImportError:
+            raise config.error("powerspec_display requires Pillow in klippy-env")
+        self.Image, self.Draw = Image, ImageDraw.Draw
+        self.printer = config.get_printer()
+        self.reactor = self.printer.get_reactor()
+        self.gcode = self.printer.lookup_object('gcode')
+        self.lcd = self.printer.load_object(config, 'powerspec_lcd')
+        self.touch = self.printer.load_object(config, 'powerspec_touch')
+        self.mcu = self.printer.lookup_object('mcu')
+        self.font = {}
+        try:
+            for size in (16, 20, 28):
+                self.font[size] = ImageFont.truetype('DejaVuSans.ttf', size)
+        except OSError:
+            raise config.error("powerspec_display requires fonts-dejavu-core")
+        self.logo = None
+        path = config.get('boot_logo', None)
+        self.logo_time = config.getfloat('boot_logo_seconds', 2., minval=0.)
+        if path:
+            folder = os.path.dirname(self.printer.get_start_args()['config_file'])
+            path = os.path.join(folder, os.path.expanduser(path))
+            try:
+                if path.lower().endswith('.svg'):
+                    import cairosvg
+                    path = io.BytesIO(cairosvg.svg2png(url=path))
+                elif not path.lower().endswith('.bmp'):
+                    raise ValueError("expected .bmp or .svg")
+                with Image.open(path) as src:
+                    src = src.convert('RGBA')
+                    src.thumbnail(SIZE, Image.Resampling.LANCZOS)
+                    frame = Image.new('RGB', SIZE, COLORS[0])
+                    frame.paste(src, ((480-src.width)//2, (320-src.height)//2), src)
+                    self.logo = frame.quantize(colors=16)
+            except Exception as exc:
+                raise config.error("Unable to load boot_logo: %s" % exc)
+        self.ui_palette = [v for color in COLORS for v in color]
+        self.pending = deque()
+        self.sent = {}
+        self.page = 0
+        self.homing = False
+        self.suspended = False
+        self.armed = False
+        self.controls = None
+        self.logo_until = None
+        self.next_frame = 0.
+        self.last_model = None
+        self.printer.register_event_handler('klippy:ready', self.ready)
+        self.printer.register_event_handler('homing:home_rails_begin', self.home_begin)
+        self.printer.register_event_handler('homing:home_rails_end', self.home_end)
+        self.printer.register_event_handler('gcode:command_error', self.home_end)
+        self.printer.register_event_handler('powerspec:diagnostic', self.suspend)
+        self.gcode.register_command('LCD_SHOW_STATUS', self.resume)
+
+    def home_begin(self, *args):
+        self.homing = True
+        self.next_frame = 0.
+
+    def home_end(self, *args):
+        self.homing = False
+        self.next_frame = 0.
+
+    def suspend(self):
+        self.suspended = True
+        self.controls = None
+        self.pending.clear()
+
+    def resume(self, gcmd):
+        if self.touch.mode:
+            raise gcmd.error("Finish the touch diagnostic first")
+        self.suspended = False
+        self.sent.clear()
+        self.last_model = self.controls = None
+        self.next_frame = 0.
+        self.logo_until = 0.
+        self.armed = False
+        self.set_palette(self.ui_palette)
+
+    def ready(self):
+        self.tool = self.printer.lookup_object('toolhead')
+        self.stats = self.printer.lookup_object('print_stats', None)
+        self.pause = self.printer.lookup_object('pause_resume', None)
+        self.sd = self.printer.lookup_object('virtual_sdcard', None)
+        settings = self.printer.lookup_object('configfile').get_status(0.)['settings']
+        names = sorted((n for n in settings if re.fullmatch(r'extruder\d*', n)),
+                       key=lambda n: int(n[8:] or 0))
+        self.heaters = [(n, self.printer.lookup_object(n).get_heater()) for n in names]
+        bed = self.printer.lookup_object('heater_bed', None)
+        if bed is not None:
+            self.heaters.append(('Bed', bed))
+        self.send_tile = self.mcu.lookup_command('powerspec_tile x=%c y=%c data=%*s')
+        self.send_color = self.mcu.lookup_command('powerspec_palette index=%c color=%hu')
+        self.reactor.register_callback(self.boot)
+
+    def boot(self, eventtime):
+        self.lcd.initialize_panel(None)
+        if self.logo is not None:
+            self.set_palette(self.logo.getpalette())
+            self.enqueue(self.logo)
+        else:
+            self.logo_until = 0.
+            self.set_palette(self.ui_palette)
+        self.reactor.register_timer(self.tick, self.reactor.NOW)
+
+    def set_palette(self, palette):
+        for i in range(0, min(48, len(palette)), 3):
+            r, g, b = palette[i:i+3]
+            self.send_color.send([i//3, (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)])
+
+    def enqueue(self, image):
+        self.pending = deque((i, data) for i, data in enumerate(tiles(image))
+                             if self.sent.get(i) != data)
+
+    def state(self, now):
+        job = self.stats.get_status(now) if self.stats else {}
+        paused = self.pause and self.pause.get_status(now)['is_paused']
+        state = job.get('state', 'standby')
+        busy = state == 'printing'
+        if self.sd and self.sd.is_active():
+            busy = True
+        if self.homing:
+            label = 'Homing'
+        elif paused or state == 'paused':
+            label = 'Paused'
+        elif busy:
+            label = 'Printing'
+        else:
+            label = 'Ready' if state == 'standby' else state.capitalize()
+        return label, job.get('filename', '')
+
+    def model(self, now):
+        state, filename = self.state(now)
+        active = self.tool.get_status(now)['extruder']
+        rows = []
+        for name, heater in self.heaters:
+            h = heater.get_status(now)
+            rows.append((name, round(h['temperature']), round(h['target']), name == active))
+        return state, filename, tuple(rows), self.page
+
+    def render(self, model):
+        state, filename, rows, page = model
+        im = self.Image.new('P', SIZE, 0)
+        draw = self.Draw(im)
+        def label(x, y, text, size=20, color=1):
+            draw.text((x, y), text, font=self.font[size], fill=color)
+        label(12, 4, state, 28)
+        pages = max(1, (len(rows)+3)//4)
+        if pages > 1:
+            label(340, 10, 'Page %d/%d  >' % (page+1, pages), 16, 4)
+        label(12, 47, filename[:44], 16, 2)
+        for i, (name, actual, target, active) in enumerate(rows[page*4:page*4+4]):
+            y = 76 + 44*i
+            draw.rectangle((8, y, 471, y+39), fill=3)
+            label(16, y+5, name.capitalize(), color=4 if active else 1)
+            label(285, y+5, '%d / %d °C' % (actual, target))
+        action = None
+        if self.pause and state in ('Printing', 'Paused'):
+            action = 'RESUME' if state == 'Paused' else 'PAUSE'
+            draw.rectangle((8, 260, 227, 311), fill=3)
+            label(22, 272, action.title())
+        stop = state in ('Printing', 'Homing')
+        draw.rectangle((236, 260, 471, 311), fill=5 if stop else 3)
+        label(247, 272, 'Emergency stop', color=1 if stop else 2)
+        self.desired_controls = (pages, action)
+        self.enqueue(im)
+
+    def tap(self, now):
+        if self.touch.mode or not self.touch.matrix:
+            self.armed = False
+            return
+        sample = self.touch.sample()
+        if sample is None:
+            self.armed = True
+            return
+        if not self.armed:
+            return
+        self.armed = False
+        x, y = project(self.touch.matrix, sample[:2])
+        if self.controls is None:
+            return
+        pages, action = self.controls
+        state, _ = self.state(now)
+        if state in ('Printing', 'Homing') and 236 <= x <= 471 and 260 <= y <= 311:
+            self.printer.invoke_shutdown("Emergency stop from PowerSpec touchscreen")
+        elif pages > 1 and 340 <= x < 480 and 0 <= y < 44:
+            self.page = (self.page+1) % pages
+            self.next_frame = 0.
+        elif 8 <= x <= 227 and 260 <= y <= 311:
+            expected = {'Paused': 'RESUME', 'Printing': 'PAUSE'}.get(state)
+            if action and action == expected:
+                self.reactor.register_callback(lambda t: self.request(action, t))
+
+    def request(self, action, now):
+        state, _ = self.state(now)
+        if (state, action) in (('Paused', 'RESUME'), ('Printing', 'PAUSE')):
+            try:
+                self.gcode.run_script(action)
+            except self.printer.command_error as exc:
+                self.gcode.respond_info(str(exc))
+
+    def tick(self, now):
+        if self.printer.is_shutdown():
+            return self.reactor.NEVER
+        if self.suspended:
+            return now + .1
+        try:
+            if self.logo_until is None and not self.pending:
+                self.logo_until = now + self.logo_time
+            if self.logo_until is not None and self.logo_until > 0 and now >= self.logo_until:
+                self.logo_until = 0.
+                self.sent.clear()
+                self.set_palette(self.ui_palette)
+            if self.logo_until == 0. and now >= self.next_frame:
+                model = self.model(now)
+                if model != self.last_model:
+                    self.render(model)
+                    self.last_model = model
+                self.next_frame = now + .5
+            if self.logo_until == 0. and not self.touch.mode:
+                self.tap(now)
+            for _ in range(min(32, len(self.pending))):
+                i, data = self.pending.popleft()
+                self.send_tile.send([i % 60, i // 60, data])
+                self.sent[i] = data
+            if not self.pending and self.last_model is not None:
+                self.controls = self.desired_controls
+        except Exception:
+            logging.exception("PowerSpec display update failed")
+            self.gcode.respond_info("PowerSpec display stopped; see klippy.log")
+            return self.reactor.NEVER
+        return self.reactor.monotonic() + (.025 if self.pending else .075)
+
+
+def load_config(config):
+    return PowerSpecDisplay(config)

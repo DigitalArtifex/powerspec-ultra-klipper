@@ -165,3 +165,32 @@ command_powerspec_lcd_mark(uint32_t *args)
     __DSB();
 }
 DECL_COMMAND(command_powerspec_lcd_mark, "powerspec_lcd_mark x=%hu y=%hu");
+
+// The host owns layout, touch actions and image conversion. Each tile is
+// 8x8 pixels, packed two four-bit palette indices per byte, high nibble first.
+static uint16_t ui_palette[16];
+
+void
+command_powerspec_palette(uint32_t *args)
+{
+    if (args[0] < 16)
+        ui_palette[args[0]] = args[1];
+}
+DECL_COMMAND(command_powerspec_palette, "powerspec_palette index=%c color=%hu");
+
+void
+command_powerspec_tile(uint32_t *args)
+{
+    unsigned int x = args[0], y = args[1];
+    if (x >= 60 || y >= 40 || args[2] != 32)
+        return;
+    uint8_t *pixels = command_decode_ptr(args[3]);
+    lcd_range(0x2a, x * 8, x * 8 + 7);
+    lcd_range(0x2b, y * 8, y * 8 + 7);
+    LCD_CMD = 0x2c;
+    for (unsigned int i = 0; i < 32; i++) {
+        LCD_DATA = ui_palette[pixels[i] >> 4];
+        LCD_DATA = ui_palette[pixels[i] & 15];
+    }
+}
+DECL_COMMAND(command_powerspec_tile, "powerspec_tile x=%c y=%c data=%*s");
