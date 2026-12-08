@@ -60,6 +60,8 @@ class PowerSpecDisplay:
             raise config.error("powerspec_display requires fonts-dejavu-core")
         self.logo = None
         path = config.get('boot_logo', None)
+        self.auto_start = config.getboolean('auto_start', True)
+        self.started = self.starting = False
         self.logo_time = config.getfloat('boot_logo_seconds', 2., minval=0.)
         if path:
             folder = os.path.dirname(self.printer.get_start_args()['config_file'])
@@ -112,6 +114,12 @@ class PowerSpecDisplay:
     def resume(self, gcmd):
         if self.touch.mode:
             raise gcmd.error("Finish the touch diagnostic first")
+        if self.starting:
+            raise gcmd.error("LCD initialization already in progress")
+        if not self.started:
+            self.lcd.check_idle(gcmd)
+            self.boot(self.reactor.monotonic())
+            return
         self.suspended = False
         self.sent.clear()
         self.last_model = self.controls = None
@@ -134,10 +142,23 @@ class PowerSpecDisplay:
             self.heaters.append(('Bed', bed))
         self.send_tile = self.mcu.lookup_command('powerspec_tile x=%c y=%c data=%*s')
         self.send_color = self.mcu.lookup_command('powerspec_palette index=%c color=%hu')
-        self.reactor.register_callback(self.boot)
+        if self.auto_start:
+            self.reactor.register_callback(self.boot)
 
     def boot(self, eventtime):
-        self.lcd.initialize_panel(None)
+        if self.started or self.starting or self.printer.is_shutdown():
+            return
+        self.starting = True
+        try:
+            self.lcd.initialize_panel(None)
+        except Exception as exc:
+            logging.exception("PowerSpec LCD initialization stopped")
+            self.gcode.respond_info("LCD initialization stopped: %s" % exc)
+            return
+        finally:
+            self.starting = False
+        self.started = True
+        self.suspended = False
         if self.logo is not None:
             self.set_palette(self.logo.getpalette())
             self.enqueue(self.logo)

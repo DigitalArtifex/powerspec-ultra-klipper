@@ -53,7 +53,12 @@ class PowerSpecLCD:
         if bars:
             stages += tuple(range(3, 323))
         for stage in stages:
-            if draw.send([stage])['stage'] != stage:
+            try:
+                ack = draw.send([stage])
+            except Exception as exc:
+                raise self.printer.command_error(
+                    "LCD initialization stage %d failed: %s" % (stage, exc)) from exc
+            if ack['stage'] != stage:
                 raise self.printer.command_error('LCD test acknowledgement mismatch')
             if stage in (0, 324, 1, 2):
                 reactor.pause(reactor.monotonic() + 0.150)
