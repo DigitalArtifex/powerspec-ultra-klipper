@@ -130,7 +130,7 @@ class PowerSpecDisplay:
 
     def ready(self):
         self.tool = self.printer.lookup_object('toolhead')
-        self.stats = self.printer.lookup_object('print_stats', None)
+        self.print_stats = self.printer.lookup_object('print_stats', None)
         self.pause = self.printer.lookup_object('pause_resume', None)
         self.sd = self.printer.lookup_object('virtual_sdcard', None)
         settings = self.printer.lookup_object('configfile').get_status(0.)['settings']
@@ -177,7 +177,7 @@ class PowerSpecDisplay:
                              if self.sent.get(i) != data)
 
     def state(self, now):
-        job = self.stats.get_status(now) if self.stats else {}
+        job = self.print_stats.get_status(now) if self.print_stats else {}
         paused = self.pause and self.pause.get_status(now)['is_paused']
         state = job.get('state', 'standby')
         busy = state == 'printing'
