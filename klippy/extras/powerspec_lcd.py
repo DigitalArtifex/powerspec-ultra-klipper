@@ -1,0 +1,33 @@
+# FlashForge Inventor v0.4 LCD ID probe. Distributed under GNU GPLv3.
+class PowerSpecLCD:
+    def __init__(self, config):
+        self.printer = config.get_printer()
+        self.mcu = self.printer.lookup_object('mcu')
+        pins = self.printer.lookup_object('pins')
+        for pin in ('PD14 PD15 PD0 PD1 PE7 PE8 PE9 PE10 PE11 PE12 PE13 '
+                    'PE14 PE15 PD8 PD9 PD10 PD4 PD5 PD11 PD7').split():
+            pins.lookup_pin(pin)
+        self.mcu.register_config_callback(self.build_config)
+        self.printer.lookup_object('gcode').register_command(
+            'POWERSPEC_READ_LCD_ID', self.read_id,
+            desc='Read the stock Inventor LCD controller ID')
+
+    def build_config(self):
+        self.query = self.mcu.lookup_query_command(
+            'powerspec_lcd_read_id', 'powerspec_lcd_id da=%hu db=%hu dc=%hu')
+
+    def read_id(self, gcmd):
+        now = self.printer.get_reactor().monotonic()
+        idle = self.printer.lookup_object('idle_timeout')
+        sd = self.printer.lookup_object('virtual_sdcard', None)
+        if idle.get_status(now)['state'] == 'Printing' or (sd and sd.is_active()):
+            raise gcmd.error('Run IDENTIFY_SCREEN while the printer is idle')
+        result = self.query.send()
+        words = tuple(result[key] for key in ('da', 'db', 'dc'))
+        model = {(0x54, 0x80, 0x66): 'ILI9488',
+                 (0x40, 0x00, 0x00): 'OTM4802'}.get(words, 'unrecognized')
+        gcmd.respond_info('LCD DA=%04X DB=%04X DC=%04X (%s)' % (words + (model,)))
+
+
+def load_config(config):
+    return PowerSpecLCD(config)
