@@ -47,7 +47,7 @@ The PowerSpec Ultra 3D printer is quite a strange specimen. It is, by all rights
     <td>✔︎</td>
   </tr>
   <tr>
-    <td>ADS1118 Support</td>
+    <td>KlipperScreen Support</td>
     <td>✔︎</td>
   </tr>
   <tr>
