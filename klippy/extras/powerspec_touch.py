@@ -26,11 +26,19 @@ def project(matrix, point):
 
 
 class PowerSpecTouch:
-    def __init__(self, config):
+    def __init__(self, config, lcd=None):
         self.printer = config.get_printer()
         self.gcode = self.printer.lookup_object('gcode')
         self.reactor = self.printer.get_reactor()
-        self.spi = bus.MCU_SPI_from_config(config, 0, default_speed=500000)
+        self.lcd = lcd
+        if lcd is None:
+            self.spi = bus.MCU_SPI_from_config(config, 0, default_speed=500000)
+        else:
+            pins = self.printer.lookup_object('pins')
+            cs = pins.lookup_pin(config.get('cs_pin', 'PG9'))
+            spi_bus = config.get('spi_bus', 'spi1_PA6_PA7_PA5')
+            speed = config.getint('spi_speed', 500000, minval=100000)
+            self.spi = bus.MCU_SPI(cs['chip'], spi_bus, cs['pin'], 0, speed)
         self.threshold = config.getint('pressure_min', 100, minval=1, maxval=4094)
         self.matrix = config.getfloatlist('calibration', None, count=6)
         self.name = config.get_name()
@@ -58,7 +66,8 @@ class PowerSpecTouch:
     def test(self, gcmd):
         if self.mode:
             raise gcmd.error("Touch session already active")
-        self.printer.lookup_object('powerspec_lcd').check_idle(gcmd)
+        lcd = self.lcd or self.printer.lookup_object('powerspec_lcd')
+        lcd.check_idle(gcmd)
         seconds = gcmd.get_int('SECONDS', 30, minval=1, maxval=300)
         self.last_mark = None
         if self.matrix:

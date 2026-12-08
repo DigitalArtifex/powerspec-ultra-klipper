@@ -5,7 +5,8 @@ import os
 import re
 from collections import deque
 
-from .powerspec_touch import project
+from .powerspec_lcd import PowerSpecLCD
+from .powerspec_touch import PowerSpecTouch, project
 
 SIZE = (480, 320)
 # Palette entries are shared across the status and heater pages.
@@ -32,8 +33,24 @@ class PowerSpecDisplay:
         self.printer = config.get_printer()
         self.reactor = self.printer.get_reactor()
         self.gcode = self.printer.lookup_object('gcode')
-        self.lcd = self.printer.load_object(config, 'powerspec_lcd')
-        self.touch = self.printer.load_object(config, 'powerspec_touch')
+        # Reuse installed legacy sections during migration. New installations
+        # register every diagnostic and save calibration under this section.
+        if config.has_section('powerspec_lcd'):
+            self.lcd = self.printer.load_object(config, 'powerspec_lcd')
+        else:
+            self.lcd = PowerSpecLCD(config)
+        if config.has_section('powerspec_touch'):
+            self.touch = self.printer.load_object(config, 'powerspec_touch')
+            self.touch.lcd = self.lcd
+        else:
+            self.touch = PowerSpecTouch(config, lcd=self.lcd)
+        if not config.has_section('gcode_macro IDENTIFY_SCREEN'):
+            self.gcode.register_command('IDENTIFY_SCREEN', self.lcd.read_id)
+        if not config.has_section('output_pin lcd_backlight'):
+            pins = self.printer.lookup_object('pins')
+            backlight = pins.setup_pin('digital_out', 'PG11')
+            backlight.setup_max_duration(0.)
+            backlight.setup_start_value(1, 0)
         self.mcu = self.printer.lookup_object('mcu')
         self.font = {}
         try:
