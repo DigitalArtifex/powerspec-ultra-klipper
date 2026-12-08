@@ -40,3 +40,49 @@ command_powerspec_lcd_read_id(uint32_t *args)
     sendf("powerspec_lcd_id da=%hu db=%hu dc=%hu", da, db, dc);
 }
 DECL_COMMAND(command_powerspec_lcd_read_id, "powerspec_lcd_read_id");
+
+#define LCD_CMD (*(volatile uint16_t *)0x60000000)
+#define LCD_DATA (*(volatile uint16_t *)0x60020000)
+
+static void
+lcd_range(uint8_t reg, uint16_t first, uint16_t last)
+{
+    LCD_CMD = reg;
+    LCD_DATA = first >> 8;
+    LCD_DATA = first & 0xff;
+    LCD_DATA = last >> 8;
+    LCD_DATA = last & 0xff;
+}
+
+// Host waits for each acknowledgement, including before sleep-out delays.
+void
+command_powerspec_lcd_bars(uint32_t *args)
+{
+    uint16_t stage = args[0];
+    if (stage == 0) {
+        LCD_CMD = 0x01; // Software reset
+    } else if (stage == 1) {
+        LCD_CMD = 0x11; // Sleep out
+    } else if (stage == 2) {
+        LCD_CMD = 0x36;
+        LCD_DATA = 0x28; // Landscape, BGR
+        LCD_CMD = 0x3a;
+        LCD_DATA = 0x55; // 16-bit parallel RGB565
+    } else if (stage >= 3 && stage < 323) {
+        uint16_t y = stage - 3;
+        lcd_range(0x2a, 0, 479);
+        lcd_range(0x2b, y, y);
+        LCD_CMD = 0x2c;
+        for (uint16_t x = 0; x < 480; x++) {
+            uint16_t pixel = x < 160 ? 0xf800 : x < 320 ? 0x07e0 : 0x001f;
+            if (x < 20 && y < 20)
+                pixel = 0xffff;
+            LCD_DATA = pixel;
+        }
+    } else if (stage == 323) {
+        LCD_CMD = 0x29; // Display on after all rows are written
+    }
+    __DSB();
+    sendf("powerspec_lcd_bars_ack stage=%hu", stage);
+}
+DECL_COMMAND(command_powerspec_lcd_bars, "powerspec_lcd_bars stage=%hu");

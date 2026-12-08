@@ -12,21 +12,44 @@ class PowerSpecLCD:
             'POWERSPEC_READ_LCD_ID', self.read_id,
             desc='Read the stock Inventor LCD controller ID')
 
+        self.printer.lookup_object('gcode').register_command(
+            'LCD_TEST_BARS', self.test_bars, desc='Draw ILI9488 RGB test bars')
+
     def build_config(self):
         self.query = self.mcu.lookup_query_command(
             'powerspec_lcd_read_id', 'powerspec_lcd_id da=%hu db=%hu dc=%hu')
 
-    def read_id(self, gcmd):
+    def check_idle(self, gcmd):
         now = self.printer.get_reactor().monotonic()
         idle = self.printer.lookup_object('idle_timeout')
         sd = self.printer.lookup_object('virtual_sdcard', None)
         if idle.get_status(now)['state'] == 'Printing' or (sd and sd.is_active()):
-            raise gcmd.error('Run IDENTIFY_SCREEN while the printer is idle')
+            raise gcmd.error('Run LCD diagnostics while the printer is idle')
+
+    def read_id(self, gcmd):
+        self.check_idle(gcmd)
         result = self.query.send()
         words = tuple(result[key] for key in ('da', 'db', 'dc'))
         model = {(0x54, 0x80, 0x66): 'ILI9488',
                  (0x40, 0x00, 0x00): 'OTM4802'}.get(words, 'unrecognized')
         gcmd.respond_info('LCD DA=%04X DB=%04X DC=%04X (%s)' % (words + (model,)))
+
+
+    def test_bars(self, gcmd):
+        self.check_idle(gcmd)
+        # The ID read also configures the FSMC pins and bus timing.
+        result = self.query.send()
+        if tuple(result[k] for k in ('da', 'db', 'dc')) != (0x54, 0x80, 0x66):
+            raise gcmd.error('ILI9488 ID check failed')
+        draw = self.mcu.lookup_query_command(
+            'powerspec_lcd_bars stage=%hu', 'powerspec_lcd_bars_ack stage=%hu')
+        reactor = self.printer.get_reactor()
+        for stage in range(324):
+            if draw.send([stage])['stage'] != stage:
+                raise gcmd.error('LCD test acknowledgement mismatch')
+            if stage in (0, 1):
+                reactor.pause(reactor.monotonic() + 0.150)
+        gcmd.respond_info('LCD test sent: red, green, blue; white upper-left marker')
 
 
 def load_config(config):
