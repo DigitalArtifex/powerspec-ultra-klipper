@@ -57,3 +57,12 @@ The PowerSpec Ultra 3D printer is quite a strange specimen. It is, by all rights
 </table>
 
 In order to get KlipperScreen support with the ILI9488 a virtual screen device is created and paints the changes. Full screen refresh takes ~1.5 seconds currently 
+
+## Prerequisites 
+
+What you'll need:
+- PowerSpec Ultra 3D Printer - Inventor board with STM32F407 variant
+- Raspberry Pi (3b/zero 2 min)
+- STLink
+- 3 Dupont wires - I had to crimp new ends on mine since dupont wouldnt fit board side and I didnt have the proper housing
+- Allen keys (metric)
