@@ -222,7 +222,7 @@ The resulting file will be placed in `out/klipper.bin`
     <td>
       <p>Test that the STLink module can communicate using st-info</p>
       <i>sudo st-info --probe</i>
-      <br />
+      <p></p>
       <p>If it is successful, it should show the chip info and ID. If it is not, check your wiring. Make sure your ground connection is good and you didnt swap SWDIO/SWCLK</p>
       <p>If you would like, you can also dump the current firmware in case anything goes wrong in the next steps</p>
       <i>sudo st-flash read powerspec-ultra-original.bin 0x08000000 0x100000
