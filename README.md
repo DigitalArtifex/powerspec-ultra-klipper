@@ -235,5 +235,8 @@ However, you will still need to follow the flashing instructions with an STLink 
 ## KlipperScreen
 KlipperScreen is supported, but you will need to install it with the Cage/Wayland option to work with the virtual screen
 
-# Slicers
+## Sound Files
+Sound files are simple 4 digit hex codes where the first 2 digits are the note and the second 2 are the duration, in 100ms segments.
+
+## Slicers
 With manual setup, you can use any slicer that supports klipper flavor gcode. However, a default PrusaSlicer profile is provided as `./profiles/powerspec-ultra.ini`
