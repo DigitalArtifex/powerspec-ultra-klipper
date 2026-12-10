@@ -41,7 +41,7 @@ class StateEffects:
         self.printer.register_event_handler('klippy:disconnect', self.stop)
 
     def ready(self):
-        self.stats = self.printer.lookup_object("print_stats", None)
+        self.print_stats = self.printer.lookup_object("print_stats", None)
         names = self.heaters.get_status(self.reactor.monotonic())['available_heaters']
         self.sensors = [(name, self.heaters.lookup_heater(name)) for name in names
                         if name == 'heater_bed' or re.fullmatch(r'extruder[0-9]*', name)]
@@ -58,7 +58,7 @@ class StateEffects:
                 self.warming.discard(name)
             elif gap >= self.start_delta:
                 self.warming.add(name)
-        state = self.stats.get_status(now)['state'] if self.stats else 'standby'
+        state = self.print_stats.get_status(now)['state'] if self.print_stats else 'standby'
         if state in ('paused', 'cancelled', 'error'):
             return state
         if self.warming:
