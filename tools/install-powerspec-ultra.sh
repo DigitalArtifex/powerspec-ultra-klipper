@@ -16,13 +16,21 @@ for f in tools/install_dependencies.sh tools/powerspec-screen.sh tools/powerspec
     [[ -r "$repo/$f" ]] || fail "Missing $repo/$f. Install the PowerSpec Klipper fork first."
 done
 [[ -x "$repo/tools/powerspec-screen.sh" ]] || fail "The fork's powerspec-screen.sh needs execute permission."
-if (( $# )); then
-    [[ -r "$1" && -f "$1" ]] || fail "Cannot read supplied printer.cfg: $1"
+profile=${1:-"$repo/profiles/printer.cfg"}
+shopt -s nullglob
+tones=("$repo"/sounds/*.tone)
+(( ${#tones[@]} )) || fail "No .tone files found in $repo/sounds"
+mkdir -p "$data"/{config/sounds,logs,comms,gcodes,systemd}
+if [[ ! -e "$data/config/printer.cfg" && ! -L "$data/config/printer.cfg" ]]; then
+    [[ -s "$profile" && -r "$profile" ]] || fail "Cannot read printer profile: $profile"
+    cp -n -- "$profile" "$data/config/printer.cfg"
 fi
-mkdir -p "$data"/{config,logs,comms,gcodes,systemd}
-if [[ ! -e "$data/config/printer.cfg" && ! -L "$data/config/printer.cfg" && $# == 1 ]]; then
-    cp -n -- "$1" "$data/config/printer.cfg"
-fi
+for tone in "${tones[@]}"; do
+    dest="$data/config/sounds/${tone##*/}"
+    if [[ ! -e "$dest" && ! -L "$dest" ]]; then
+        cp -n -- "$tone" "$dest"
+    fi
+done
 sudo -v
 if [[ ! -d "$ks" ]]; then
     git clone https://github.com/KlipperScreen/KlipperScreen.git "$ks"
