@@ -72,13 +72,23 @@ class StateEffects:
     def read_sound(self, name):
         if not re.fullmatch(r'[A-Za-z0-9_-]+\.tone', name):
             raise ValueError('Use a .tone filename inside sound_dir')
-        with (self.sound_dir / name).open('rb') as stream:
-            data = stream.read(8193)
-        if not data or len(data) > 8192 or len(data) % 2:
-            raise ValueError('%s: expected 1 to 4096 two-byte notes' % name)
-        notes = tuple(zip(data[::2], data[1::2]))
-        if any((note and not 24 <= note <= 96) or not ticks for note, ticks in notes):
-            raise ValueError('%s: use note 0 or 24..96 and duration 1..255' % name)
+        notes = []
+        with (self.sound_dir / name).open(encoding='utf-8-sig') as stream:
+            for number, line in enumerate(stream, 1):
+                for token in line.partition('#')[0].split():
+                    if not re.fullmatch(r'(?:0[xX])?[0-9a-fA-F]{4}', token):
+                        raise ValueError('%s line %d: expected NNDD, got %r'
+                                         % (name, number, token))
+                    word = int(token, 16)
+                    note, ticks = divmod(word, 256)
+                    if (note and not 24 <= note <= 96) or not ticks:
+                        raise ValueError('%s line %d: invalid note or duration in %s'
+                                         % (name, number, token))
+                    notes.append((note, ticks))
+                    if len(notes) > 4096:
+                        raise ValueError('%s: maximum 4096 notes' % name)
+        if not notes:
+            raise ValueError('%s: empty melody' % name)
         return notes
 
     def play(self, notes):
