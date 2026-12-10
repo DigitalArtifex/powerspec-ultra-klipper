@@ -64,7 +64,7 @@ The PowerSpec Ultra 3D printer is quite a strange specimen. It is, by all rights
   </tr>
 </table>
 
-In order to get KlipperScreen support with the ILI9488 a virtual screen device is created and paints the changes. Full screen refresh takes ~1.5 seconds currently 
+In order to get KlipperScreen support with the ILI9488 a virtual screen device is created and paints the changes. Full screen refresh takes ~.75 seconds currently 
 
 ## Prerequisites 
 
@@ -73,7 +73,7 @@ What you'll need:
 - Raspberry Pi (3b/zero 2 minimum)
 - SD Card (16gb minimum recommended)
 - STLink
-- 3 Dupont wires - I had to crimp new ends on mine since dupont wouldnt fit board side and I didnt have the proper housing
+- 3 Dupont wires
 
 # Instructions
 These instructions assume that you have already removed the bottom plate covering the electronics. It is not necessary to remove the mainboard from the printer, I only did so for picture purposes. It will need to be plugged into its main power supply in order for the chip to be powered. It will not power via usb like other boards. It is, however, recommended to remove the wifi module, fans and steppers during the flashing process. 
@@ -88,59 +88,25 @@ sudo apt install -y build-essential make cmake git
 ```
 Once those packages are available, clone the repo
 ```
-git clone https://github.com/DigitalArtifex/powerspec-ultra-klipper.git &&
-cd powerspec-ultra-klipper
+git clone https://github.com/DigitalArtifex/powerspec-ultra-klipper.git ~/klipper &&
+cd ~/klipper
 ```
 ## Step 3 - Install Dependencies
 To simplify this process `tools/install-dependencies.sh` has been provided. Running this script will install the dependencies required to run the klipper virtual screen and the stlink tools package. 
 
 ```
-sh tools/install-dependencies.sh
+sudo sh tools/install-dependencies.sh
 ```
-## Step 4 - Install Klipper Service
-First, we need to create a link between this repo and where all other software expects klipper.
-```
-ln ../powerspec-ultra-klipper ~/klipper
-```
+## Step 4 - Install Software
+To install the related software run `install-powerspec-ultra.sh`. This will install Cage wayland, the virtual screen and klipper service files. 
 
-Next, we need to create the venv for klipper
 ```
-python3 -m venv ~/klippy-env &&
-~/klippy-env/bin/pip install -r ~/klipper/scripts/klippy-requirements.txt
-```
-Create the `printer_data` folders
-```
-mkdir -p ~/printer_data/config ~/printer_data/logs ~/printer_data/comms
+sudo sh ./tools/install-powerspec-ultra.sh
 ```
 
 Copy the default printer.cf
 ```
 cp ./profiles/printer.cfg ~/printer_data/config/printer.cfg
-```
-
-Now we need to create the service file
-```
-sudo tee /etc/systemd/system/klipper.service >/dev/null <<EOF
-[Unit]
-Description=Klipper 3D printer firmware host
-After=network.target
-
-[Service]
-Type=simple
-User=$USER
-WorkingDirectory=$HOME/klipper
-ExecStart=$HOME/klippy-env/bin/python $HOME/klipper/klippy/klippy.py $HOME/printer_data/config/printer.cfg -l $HOME/printer_data/logs/klippy.log -a $HOME/printer_data/comms/klippy.sock
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-EOF
-```
-Then, we need to enable klipper, but dont start it yet
-```
-sudo systemctl daemon-reload
-sudo systemctl enable klipper
 ```
 
 ## Step 5 - Build Klipper Firmware
@@ -234,7 +200,7 @@ The resulting file will be placed in `out/klipper.bin`
   <tr>
     <td>
       <p>Now, we are ready to flash the initial klipper firmware. Don't worry, this is a one-time deal. Updating will only require a USB connection.</p>
-      <i>sudo st-flash --reset write ./out/klipper.bin 0x08000000</i>
+      <i>st-flash --reset write ./out/klipper.bin 0x08000000</i>
     </td>
     <td width=250>
       <img width="985" height="274" alt="image" src="https://github.com/user-attachments/assets/db1a96f0-af78-4b80-abd3-84cb9009a7ec" />
@@ -265,6 +231,9 @@ bash ./tools/stm32f407_update.sh
 It is possible to use kiauh to streamline the software install and installing of other packages and even flashing update firmware. Simply go into the settings and add this repo as a klipper source. 
 
 However, you will still need to follow the flashing instructions with an STLink for the initial flash. You will also need to stop the klipper service and run `~/klipper/tools/stm32f4_enable_dfu.sh` prior to using kiauh to update. Otherwise it will fail.
+
+## KlipperScreen
+KlipperScreen is supported, but you will need to install it with the Cage/Wayland option to work with the virtual screen
 
 # Slicers
 With manual setup, you can use any slicer that supports klipper flavor gcode. However, a default PrusaSlicer profile is provided as `./profiles/powerspec-ultra.ini`
