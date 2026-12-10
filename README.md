@@ -264,7 +264,7 @@ bash ./tools/stm32f407_update.sh
 # Using kiauh
 It is possible to use kiauh to streamline the software install and installing of other packages and even flashing update firmware. Simply go into the settings and add this repo as a klipper source. 
 
-However, you will still need to follow the flashing instructions with an STLink for the initial flash. You will also need to stop the klipper service and run `~/klipper/tools/stm32f4_enable_dfu` prior to using kiauh to update. Otherwise it will fail.
+However, you will still need to follow the flashing instructions with an STLink for the initial flash. You will also need to stop the klipper service and run `~/klipper/tools/stm32f4_enable_dfu.sh` prior to using kiauh to update. Otherwise it will fail.
 
 # Slicers
 With manual setup, you can use any slicer that supports klipper flavor gcode. However, a default PrusaSlicer profile is provided as `./profiles/powerspec-ultra.ini`
