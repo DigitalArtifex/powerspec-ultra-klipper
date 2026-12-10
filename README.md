@@ -64,7 +64,7 @@ The PowerSpec Ultra 3D printer is quite a strange specimen. It is, by all rights
   </tr>
 </table>
 
-In order to get KlipperScreen support with the ILI9488 a virtual screen device is created and paints the changes. Full screen refresh takes ~1.5 seconds currently 
+In order to get KlipperScreen support with the ILI9488 a virtual screen device is created and paints the changes. Full screen refresh takes ~.75 seconds currently 
 
 ## Prerequisites 
 
@@ -73,7 +73,7 @@ What you'll need:
 - Raspberry Pi (3b/zero 2 minimum)
 - SD Card (16gb minimum recommended)
 - STLink
-- 3 Dupont wires - I had to crimp new ends on mine since dupont wouldnt fit board side and I didnt have the proper housing
+- 3 Dupont wires
 
 # Instructions
 These instructions assume that you have already removed the bottom plate covering the electronics. It is not necessary to remove the mainboard from the printer, I only did so for picture purposes. It will need to be plugged into its main power supply in order for the chip to be powered. It will not power via usb like other boards. It is, however, recommended to remove the wifi module, fans and steppers during the flashing process. 
@@ -231,6 +231,9 @@ bash ./tools/stm32f407_update.sh
 It is possible to use kiauh to streamline the software install and installing of other packages and even flashing update firmware. Simply go into the settings and add this repo as a klipper source. 
 
 However, you will still need to follow the flashing instructions with an STLink for the initial flash. You will also need to stop the klipper service and run `~/klipper/tools/stm32f4_enable_dfu.sh` prior to using kiauh to update. Otherwise it will fail.
+
+## KlipperScreen
+KlipperScreen is supported, but you will need to install it with the Cage/Wayland option to work with the virtual screen
 
 # Slicers
 With manual setup, you can use any slicer that supports klipper flavor gcode. However, a default PrusaSlicer profile is provided as `./profiles/powerspec-ultra.ini`
